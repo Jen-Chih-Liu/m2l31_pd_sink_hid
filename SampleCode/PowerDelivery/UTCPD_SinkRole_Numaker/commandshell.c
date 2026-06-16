@@ -79,6 +79,13 @@ void UART_TEST_HANDLE()
                 u8InChar = 0;         /* Change 0x0D to 0x0 (NULL) */
             }
 
+            /* Discard LF (0x0A) ¡V it is the second byte of CR+LF line endings
+             * and must not be stored; otherwise it stays in the ring buffer and
+             * becomes the first character of the NEXT command, causing get_token
+             * to see an empty szCmd so the command is never matched. */
+            if(u8InChar == 0x0A)
+                continue;
+
             /* Check if buffer full */
             if(g_u32comRbytes < (RXBUFSIZE - 1))
             {
@@ -274,14 +281,15 @@ void UART_Commandshell(int port)
             break;
             case REQ_PDO:
             {
-                int i;
+                int i, j;
                 int32_t req_volt, req_curr;
                 int32_t u32SrcCnt, u32SrcArray[7];
+                int32_t bMatched = 0;
                 UTCPD_PE_get_src_caps(port, &u32SrcArray[0], &u32SrcCnt);
                 req_volt = atoi(szArgum1);
                 req_curr = atoi(szArgum2);
                 printf("Req %d %d\n", req_volt, req_curr);
-								pd_backup_snk_pdo(port);
+					pd_backup_snk_pdo(port);
                 for(i = 0; i < u32SrcCnt; i = i + 1)
                 {
                     if( (u32SrcArray[i]&PDO_TYPE_MASK) == PDO_TYPE_FIXED)
@@ -291,11 +299,12 @@ void UART_Commandshell(int port)
                             uint32_t flags = pd_snk_pdo[0] & (uint32_t)PDO_FIXED_FLAGS_MASK;
                             /* Back up original SNK PDOs, It will be restored until event: UTCPD_PD_SNK_REC_ACCEPT */
                             pd_snk_pdo[0] = PDO_FIXED(req_volt, req_curr, flags);
-                            for(i = 1; i < pd_snk_pdo_cnt; i = i + 1)
+                            for(j = 1; j < pd_snk_pdo_cnt; j = j + 1)
                             {
-                                pd_snk_pdo[i] = 0x0;
+                                pd_snk_pdo[j] = 0x0;
                             }
                             pd_request_source_voltage(port, req_volt);
+                            bMatched = 1;
                             break;
                         }
                     }
@@ -305,7 +314,7 @@ void UART_Commandshell(int port)
                     }
                 }
 
-                if(i >= u32SrcCnt )
+                if(!bMatched)
                 {
                     printf("Requested PDO mismatched\n");
                 }

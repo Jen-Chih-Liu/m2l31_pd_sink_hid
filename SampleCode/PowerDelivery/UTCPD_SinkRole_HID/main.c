@@ -207,8 +207,11 @@ void UTCPD_Callback(int port, E_UTCPD_PD_EVENT event, uint32_t op)
     printf("Callback event = %d\n", event);
     printf("op = %d\n", op);
 
-    /* Recover Sink PDO after receiving ACCEPT from Source */
-    if(event == UTCPD_PD_SNK_REC_ACCEPT)
+    /* Recover Sink PDO only on an explicit REQ_PDO ACCEPT (op != 0).
+     * op == 0 fires during hard-reset re-negotiation; calling recovery at
+     * that point restores pd_snk_pdo while a new request may already have
+     * set pd_snk_pdo_backup, causing the library to select the wrong PDO. */
+    if(event == UTCPD_PD_SNK_REC_ACCEPT && op != 0)
         pd_recovery_snk_pdo(0);
 }
 
